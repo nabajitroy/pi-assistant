@@ -13,6 +13,7 @@
 | Weather | Open-Meteo, no key | Internet |
 | News | BBC news feeds, no key | Internet |
 | Radio | Free internet stations, played with `ffplay` | Internet |
+| Songs | Audius, no key | Internet |
 | Home city | ipwho.is, uses the IP address | Internet |
 
 ## Why Python and not Node.js

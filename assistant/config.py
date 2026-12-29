@@ -25,3 +25,6 @@ ASSISTANT_NAME = "Atri"
 # Say this to wake the assistant: "computer" or "atri".
 WAKE_WORD = os.getenv("WAKE_WORD", "").strip().lower() or "computer"
 WAKE_WORDS_FILE = PROJECT_FOLDER / "data" / "wake_words.txt"
+
+# Where "play music" gets its music. The names are in assistant/music/__init__.py.
+MUSIC_SERVICE = os.getenv("MUSIC_SERVICE", "").strip().lower() or "radio"

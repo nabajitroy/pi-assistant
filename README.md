@@ -16,6 +16,8 @@ Mic -> Speech to text -> Cloud AI + mismatch check -> Text to speech -> Speaker
 | `docs/` | Simple guides |
 | `assistant/` | The Python code |
 | `deploy/` | Makes the assistant start by itself |
+| `assistant/skills/` | One file per feature |
+| `assistant/music/` | One file per music service. See `docs/03_music_services.md` |
 | `tests/` | Checks that the code works |
 | `models/` | Speech files, downloaded later |
 | `data/` | Saved conversations, private |
@@ -108,6 +110,7 @@ It loads by itself. Skills are checked in file name order.
 - [x] 4f. Jokes
 - [x] 4g. News headlines
 - [x] 4h. Hindi internet radio
+- [x] 4i. Music services: radio and Audius
 - [ ] 5. Connect the cloud AI
 - [ ] 6. Remember what was said
 - [ ] 7. Find statements that do not match

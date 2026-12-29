@@ -63,7 +63,7 @@ class RouterTest(unittest.TestCase):
         cases = {
             "what is it": "what time is it",
             "is it": "what time is it",
-            "next": "next station",
+            "next": "next",
             "what is": "what is",
             "tell me": "tell me",
             "will it": "will it",
