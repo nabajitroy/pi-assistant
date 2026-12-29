@@ -1,9 +1,11 @@
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from assistant.main import NOT_HEARD, SAY_AGAIN, make_wake_reader
+from assistant.main import NOT_HEARD, SAY_AGAIN, make_stoppable_say, make_wake_reader
 from assistant.router import Router
 from assistant.wake import WakeWord, load_sounds, pick_sounds, save_sounds
 
@@ -23,6 +25,31 @@ class FakeSpeaker:
 
     def say(self, text):
         self.said.append(text)
+
+    def stop(self):
+        return False
+
+
+class LongSpeaker:
+    """Talks until stop() is called, or for a short time."""
+
+    def __init__(self):
+        self.stopped = threading.Event()
+        self.calls = []
+
+    def say(self, text):
+        self.stopped.wait(0.5)
+
+    def stop(self):
+        self.calls.append("stop")
+        self.stopped.set()
+        return True
+
+    def pause(self):
+        self.calls.append("pause")
+
+    def resume(self):
+        self.calls.append("resume")
 
 
 class WakeTest(unittest.TestCase):
@@ -84,6 +111,48 @@ class WakeTest(unittest.TestCase):
         self.assertFalse(is_complete("a tree what"))
         self.assertTrue(is_complete("a tree what time is it"))
         self.assertTrue(is_complete("private talk"))
+
+    @patch("builtins.print")
+    def test_stop_ends_a_timer_message(self, _):
+        speaker = LongSpeaker()
+        read = make_wake_reader(FakeListener("a tree stop"), self.wake, speaker, Router())
+        self.assertEqual(read(), "")
+        self.assertTrue(speaker.stopped.is_set())
+        # When the Pi is quiet, "stop" is a normal command.
+        self.assertEqual(self.read("a tree stop"), "stop")
+
+    @patch("builtins.print")
+    def test_stoppable_say(self, _):
+        def calls(text, *heard):
+            class Listener:
+                def spot(self, words, own_words):
+                    for word in heard:
+                        if isinstance(word, Exception):
+                            raise word
+                        yield word
+                    while True:
+                        time.sleep(0.01)
+                        yield None
+
+            speaker = LongSpeaker()
+            wake = WakeWord(["computer"])
+            with patch("assistant.main.QUIET_PIECES", 3):
+                make_stoppable_say(Listener(), wake, speaker)(text)
+            return speaker.calls
+
+        self.assertEqual(calls("The news."), [])
+        self.assertEqual(calls("The news.", None, "stop"), ["stop"])
+        self.assertEqual(calls("The news.", "computer stop"), ["stop"])
+        self.assertEqual(calls("The news.", "computer", None, "stop"), ["pause", "stop"])
+        self.assertEqual(calls("The news.", "computer"), ["pause", "resume"])
+        # The Pi said these words itself.
+        self.assertEqual(calls("A computer joke.", "computer"), [])
+        self.assertEqual(calls("Rain will stop.", "stop"), [])
+        # But not while it is quiet.
+        self.assertEqual(calls("Rain will stop.", "computer", "stop"), ["pause", "stop"])
+        # A mic problem does not cut the answer.
+        with self.assertLogs("assistant.main", "ERROR"):
+            self.assertEqual(calls("The news.", RuntimeError("no mic")), ["resume"])
 
     @patch("assistant.wake.config.WAKE_WORD", "computer")
     def test_computer(self):

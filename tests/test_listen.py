@@ -51,6 +51,12 @@ class FakeRecognizer:
     def Result(self):
         return json.dumps({"text": self.now})
 
+    def PartialResult(self):
+        return json.dumps({"partial": ""})
+
+    def Reset(self):
+        pass
+
     def FinalResult(self):
         return json.dumps({"text": self.final})
 
@@ -126,6 +132,25 @@ class ListenTest(unittest.TestCase):
     def test_unknown_words_are_removed(self):
         text = self.listen(FakeRecognizer(["[unk]", "[unk] what time is it"]))
         self.assertEqual(text, "what time is it")
+
+    def test_spot(self):
+        self.mic = FakeMic(4)
+        asked = []
+        results = [None, "the news", "[unk] computer", "the computer stop"]
+        listener = Listener(
+            new_recognizer=lambda phrases: asked.extend(phrases) or FakeRecognizer(results),
+            open_mic=lambda: self.mic,
+            cleaner=FakeCleaner(),
+        )
+        words = ["computer stop", "stop", "computer"]
+        heard = listener.spot(words, ["the", "news"])
+        self.assertEqual(
+            [next(heard) for _ in range(4)], [None, None, "computer", "computer stop"]
+        )
+        self.assertEqual(asked, [*words, "the", "news"])
+        with self.assertRaises(RuntimeError):
+            next(heard)  # The mic stopped.
+        self.assertTrue(self.mic.stopped)
 
     def test_unplugged_mic_is_an_error(self):
         with self.assertRaises(RuntimeError):

@@ -1,4 +1,5 @@
 import io
+import threading
 import unittest
 import wave
 from types import SimpleNamespace
@@ -17,11 +18,34 @@ class FakeVoice:
         yield SimpleNamespace(sample_rate=16000, audio_int16_bytes=b"\1\0" * 1600)
 
 
+class FakePlayer:
+    """Plays at once, or until kill() if it is long."""
+
+    def __init__(self, played, long=False):
+        self.played = played
+        self.started = threading.Event()
+        self.killed = threading.Event()
+        self.long = long
+        self.returncode = 0
+
+    def communicate(self, data, timeout):
+        self.played.append(data)
+        self.started.set()
+        if self.long:
+            self.killed.wait(5)
+            self.returncode = -9
+
+    def kill(self):
+        self.killed.set()
+
+
 class SpeakTest(unittest.TestCase):
     def setUp(self):
         self.voice = FakeVoice()
         self.played = []
-        self.speaker = Speaker(voice=self.voice, play=self.played.append)
+        self.speaker = Speaker(
+            voice=self.voice, start_player=lambda: FakePlayer(self.played)
+        )
 
     def test_split_sentences(self):
         self.assertEqual(
@@ -51,6 +75,53 @@ class SpeakTest(unittest.TestCase):
     def test_voice_error_is_reported(self):
         with self.assertRaises(RuntimeError):
             self.speaker.say("One. Break.")
+
+    def test_stop(self):
+        self.assertFalse(self.speaker.stop())
+        player = FakePlayer(self.played, long=True)
+        speaker = Speaker(voice=self.voice, start_player=lambda: player)
+        talking = threading.Thread(target=speaker.say, args=("Please stop. Two. Three.",))
+        talking.start()
+        self.assertTrue(player.started.wait(5))
+        self.assertTrue(speaker.stop())
+        talking.join(5)
+        self.assertFalse(talking.is_alive())
+        self.assertEqual(len(self.played), 1)
+        self.assertFalse(speaker.stop())
+
+    def test_goes_on_after_a_pause(self):
+        players = [FakePlayer(self.played, long=True), FakePlayer(self.played)]
+        first = players[0]
+        speaker = Speaker(voice=self.voice, start_player=lambda: players.pop(0))
+        talking = threading.Thread(target=speaker.say, args=("One.",))
+        talking.start()
+        self.assertTrue(first.started.wait(5))
+        speaker.pause()
+        talking.join(0.2)
+        self.assertTrue(talking.is_alive())
+        self.assertEqual(len(self.played), 1)
+        speaker.resume()
+        talking.join(5)
+        self.assertFalse(talking.is_alive())
+        self.assertEqual(len(self.played), 2)
+
+    def test_stop_while_paused(self):
+        player = FakePlayer(self.played, long=True)
+        speaker = Speaker(voice=self.voice, start_player=lambda: player)
+        talking = threading.Thread(target=speaker.say, args=("One. Two.",))
+        talking.start()
+        self.assertTrue(player.started.wait(5))
+        speaker.pause()
+        speaker.stop()
+        talking.join(5)
+        self.assertFalse(talking.is_alive())
+        self.assertEqual(len(self.played), 1)
+
+    def test_broken_player_is_an_error(self):
+        player = FakePlayer(self.played)
+        player.returncode = 1
+        with self.assertRaises(RuntimeError):
+            Speaker(voice=self.voice, start_player=lambda: player).say("One.")
 
 
 if __name__ == "__main__":

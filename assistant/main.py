@@ -10,8 +10,10 @@ Run from the project folder:
 
 import argparse
 import logging
+import re
 import threading
 import time
+from contextlib import closing
 
 from . import config
 from .router import Router
@@ -22,6 +24,8 @@ QUESTION_TRIES = 3
 # Who needs quiet, so the music pauses.
 QUESTION = "question"
 ANNOUNCEMENT = "announcement"
+STOP = "stop"  # Said after the name, it stops the voice of the Pi.
+QUIET_PIECES = 12  # 2.4 seconds to say "stop".
 READY = "I am ready."
 SAY_AGAIN = "Sorry, please say that again."
 NOT_HEARD = "Sorry, I did not hear a question."
@@ -52,6 +56,57 @@ def make_talk_reader(listener, router):
         return show_heard(router, text)
 
     return read_spoken
+
+
+def make_stoppable_say(listener, wake_word, speaker):
+    """Return a say() that ends early when the user says "computer stop".
+
+    The Pi is quiet for a moment when it hears its name. Then "stop" is easy
+    to hear.
+    """
+
+    def speak(text):
+        try:
+            speaker.say(text)
+        except Exception:
+            # A sound problem must not stop the assistant.
+            log.exception("Could not speak")
+
+    def listen_for_stop(text, talking):
+        own_words = sorted(set(re.findall(r"[a-z']+", text.lower())))
+        # "computer stop" also teaches Vosk that the words come together.
+        both = [f"{name} {STOP}" for name in wake_word.sounds]
+        words = [*both, STOP, *wake_word.sounds]
+        quiet = 0  # How many more pieces of sound to stay quiet.
+        with closing(listener.spot(words, own_words)) as heard:
+            for word in heard:
+                if not talking.is_alive():
+                    return
+                if quiet:
+                    quiet -= 1
+                    if not quiet:
+                        speaker.resume()
+                elif word in own_words:
+                    continue  # That was the Pi itself.
+                if word in both or word == STOP:
+                    print("(stopped)", flush=True)
+                    speaker.stop()
+                    return
+                if word:
+                    speaker.pause()
+                    quiet = QUIET_PIECES
+
+    def say(text):
+        talking = threading.Thread(target=speak, args=(text,), daemon=True)
+        talking.start()
+        try:
+            listen_for_stop(text, talking)
+        except Exception as error:
+            log.error("Could not listen for stop: %s", error)
+            speaker.resume()
+        talking.join()
+
+    return say
 
 
 def make_wake_reader(listener, wake_word, speaker, router):
@@ -95,6 +150,8 @@ def make_wake_reader(listener, wake_word, speaker, router):
         command = wake_word.get_command(text)
         if not command:
             return ""  # No name, or no question after it. Stay quiet.
+        if command == STOP and speaker.stop():
+            return ""  # It was a timer that talked.
         router.pause(QUESTION)
         if not router.understands(command):
             print(f"(not clear: {command})", flush=True)
@@ -131,7 +188,7 @@ def teach_name(listener):
         print(f"To use it, put WAKE_WORD={name} in the .env file.")
 
 
-def run(router, read, speaker):
+def run(router, read, say=None):
     while True:
         router.resume(QUESTION)  # The last question is finished.
         try:
@@ -151,9 +208,9 @@ def run(router, read, speaker):
         router.pause(QUESTION)
         reply = router.reply(text)
         print("Pi:", reply, flush=True)
-        if speaker:
+        if say:
             try:
-                speaker.say(reply)
+                say(reply)
             except Exception:
                 # A sound problem must not stop the assistant.
                 log.exception("Could not speak")
@@ -202,10 +259,12 @@ def main():
                 router.resume(ANNOUNCEMENT)
 
     router.set_announcer(announce)
+    say = speaker.say if speaker else None
     if args.wake:
         for text in (SAY_AGAIN, NOT_HEARD):
             speaker.prepare(text)
         read = make_wake_reader(listener, wake_word, speaker, router)
+        say = make_stoppable_say(listener, wake_word, speaker)
         print(f"Say {config.WAKE_WORD} and your question. Press Ctrl+C to stop.", flush=True)
         try:
             speaker.say(READY)
@@ -216,7 +275,7 @@ def main():
     else:
         read = read_typed
         print("Type a question. Type quit to stop.")
-    run(router, read, speaker)
+    run(router, read, say)
 
 
 if __name__ == "__main__":

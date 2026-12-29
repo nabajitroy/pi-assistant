@@ -94,6 +94,30 @@ class Listener:
             heard = f"{heard} {self._read(recognizer.FinalResult())}".strip()
         return heard
 
+    def spot(self, words, own_words):
+        """Listen while the Pi talks. Give the word that is heard, or None.
+
+        It gives one answer for each 0.2 seconds, without an end.
+        own_words is what the Pi is saying. Vosk must know these words too, or
+        it takes them for the words we look for.
+        """
+        recognizer = self._new_recognizer([*words, *own_words])
+        mic = self._open_mic()
+        try:
+            while chunk := mic.stdout.read(CHUNK_BYTES):
+                # Do not wait for a pause, because the Pi's voice hides pauses.
+                if recognizer.AcceptWaveform(chunk):
+                    text = self._read(recognizer.Result())
+                else:
+                    text = self._read(recognizer.PartialResult(), "partial")
+                word = next((w for w in words if f" {w} " in f" {text} "), None)
+                if word:
+                    recognizer.Reset()  # Do not find the same word again.
+                yield word
+            raise RuntimeError("The mic stopped. Is it plugged in?")
+        finally:
+            self._close(mic)
+
     def _record(self, max_seconds, on_ready=None, skip_while=None):
         """Give the cleaned sound, piece by piece."""
         self._cleaner.start()
@@ -111,14 +135,18 @@ class Listener:
                 heard += len(chunk)
                 yield self._cleaner.clean(chunk)
         finally:
-            # Not terminate(): pw-record can hang on it when sound is still unread.
-            mic.kill()
-            mic.wait()
-            mic.stdout.close()
+            self._close(mic)
 
     @staticmethod
-    def _read(result):
-        words = json.loads(result)["text"].split()
+    def _close(mic):
+        # Not terminate(): pw-record can hang on it when sound is still unread.
+        mic.kill()
+        mic.wait()
+        mic.stdout.close()
+
+    @staticmethod
+    def _read(result, key="text"):
+        words = json.loads(result)[key].split()
         return " ".join(word for word in words if word != UNKNOWN)
 
     @staticmethod
@@ -134,7 +162,10 @@ class Listener:
 
         SetLogLevel(-1)
         model = Model(str(config.SPEECH_MODEL_FOLDER))
-        if not phrases:
-            return lambda: KaldiRecognizer(model, RATE)
-        allowed = json.dumps([*phrases, UNKNOWN])
-        return lambda: KaldiRecognizer(model, RATE, allowed)
+
+        def new_recognizer(phrases=phrases):
+            if not phrases:
+                return KaldiRecognizer(model, RATE)
+            return KaldiRecognizer(model, RATE, json.dumps([*phrases, UNKNOWN]))
+
+        return new_recognizer

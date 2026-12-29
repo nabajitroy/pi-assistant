@@ -56,6 +56,12 @@ Every time (press Enter, then talk):
 Say "computer" and your question, like "computer, what time is it".
 Press Ctrl+C to stop.
 
+Say "computer stop" to stop it while it talks. When it hears its name, it is
+quiet for 2 seconds. Then say "stop" again if needed. If it does not hear you,
+turn the volume down or move the speaker away from the mic.
+
+When it is not talking, "computer stop" stops the music.
+
 ### Use "Atri" instead
 
 This is less reliable, because the speech tool does not know the word.
@@ -113,6 +119,7 @@ It loads by itself. Skills are checked in file name order.
 - [x] 4h. Hindi internet radio
 - [x] 4i. Music services: radio and Audius
 - [x] 4j. Good morning: date, weather, and news
+- [x] 4k. Say "computer stop" to stop its voice
 - [ ] 5. Connect the cloud AI
 - [ ] 6. Remember what was said
 - [ ] 7. Find statements that do not match
