@@ -20,6 +20,7 @@ MUSIC_VOLUME = 35
 MUSIC = re.compile(r"\b(music|radio|songs?|station)\b")
 STOP = re.compile(r"\b(stop|off)\b")
 NEXT = re.compile(r"\b(next|change|another)\b")
+PREVIOUS = re.compile(r"\b(previous|back)\b")
 PLAY = re.compile(r"\b(play|start|on)\b")
 
 
@@ -34,7 +35,10 @@ def start_player(url):
 
 
 class RadioSkill(Skill):
-    phrases = ["play music", "stop the music", "next station"]
+    phrases = [
+        "play music", "stop the music", "play the radio", "stop the radio",
+        "next station", "previous station",
+    ]
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -48,7 +52,7 @@ class RadioSkill(Skill):
         return bool(MUSIC.search(text))
 
     def is_complete(self, text):
-        return any(words.search(text) for words in (STOP, NEXT, PLAY))
+        return any(words.search(text) for words in (STOP, NEXT, PREVIOUS, PLAY))
 
     def handle(self, text):
         if STOP.search(text):
@@ -58,9 +62,11 @@ class RadioSkill(Skill):
             return "Music stopped." if was_on else "There is no music playing."
         if NEXT.search(text):
             return self._choose(self._station + 1)
+        if PREVIOUS.search(text):
+            return self._choose(self._station - 1, step=-1)
         if PLAY.search(text):
             return self._choose(self._station)
-        return "Say play music, stop the music, or next station."
+        return "Say play music, stop the music, next station, or previous station."
 
     def pause(self, who):
         self._paused_by.add(who)
@@ -70,10 +76,13 @@ class RadioSkill(Skill):
         self._paused_by.discard(who)
         self._update()
 
-    def _choose(self, first):
-        """Use the first station that works. The music starts after the reply."""
-        for step in range(len(STATIONS)):
-            number = (first + step) % len(STATIONS)
+    def _choose(self, first, step=1):
+        """Use the first station that works. The music starts after the reply.
+
+        step is 1 to look forward in the list, and -1 to look back.
+        """
+        for tries in range(len(STATIONS)):
+            number = (first + tries * step) % len(STATIONS)
             name, url = STATIONS[number]
             if is_working(url):
                 self._stop_player()

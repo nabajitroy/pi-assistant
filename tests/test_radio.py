@@ -52,6 +52,14 @@ class RadioTest(unittest.TestCase):
         self.assertEqual(self.playing(), [])
         self.assertIn("no music", self.radio.handle("stop the music"))
 
+    def test_radio_means_the_same_as_music(self):
+        self.radio.handle("play the radio")
+        self.assertEqual(len(self.playing()), 1)
+        for text in ("stop the radio", "stop radio"):
+            self.assertTrue(Router().understands(text))
+        self.assertEqual(self.radio.handle("stop the radio"), "Music stopped.")
+        self.assertEqual(self.playing(), [])
+
     def test_waits_until_nobody_needs_quiet(self):
         self.radio.handle("play music")
         self.radio.pause("question")
@@ -69,6 +77,15 @@ class RadioTest(unittest.TestCase):
         self.assertIn(STATIONS[0][0], self.radio.handle("next station"))
         self.broken = {url for _, url in STATIONS}
         self.assertIn("no radio station", self.radio.handle("next station"))
+
+    def test_previous_station(self):
+        self.radio.handle("play music")
+        self.assertIn(STATIONS[-1][0], self.radio.handle("previous station"))
+        self.radio.handle("next station")
+        self.assertEqual(self.playing(), [STATIONS[0][1]])
+        # A broken station is skipped in the same direction.
+        self.broken = {STATIONS[-1][1]}
+        self.assertIn(STATIONS[-2][0], self.radio.handle("previous station"))
 
     def test_music_words_alone_are_not_complete(self):
         self.assertFalse(Router().understands("the music"))

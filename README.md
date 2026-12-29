@@ -51,7 +51,8 @@ Every time (press Enter, then talk):
 .venv/bin/python -m assistant.main --wake
 ```
 
-Say "computer", wait for "Yes, how can I help?", then ask. Press Ctrl+C to stop.
+Say "computer" and your question, like "computer, what time is it".
+Press Ctrl+C to stop.
 
 ### Use "Atri" instead
 

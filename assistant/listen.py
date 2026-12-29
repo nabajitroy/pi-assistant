@@ -12,7 +12,8 @@ CHUNK_BYTES = RATE // 5 * 2  # 0.2 seconds of 16-bit mono sound
 SPEECH_LOUDNESS = 3.0
 CHUNKS_BEFORE = 3  # Also use the 0.6 seconds before the loud part.
 CHUNKS_AFTER = 6  # Stop after 1.2 quiet seconds.
-MORE_CHUNKS = 10  # Wait 2 more seconds when a sentence sounds unfinished.
+MORE_CHUNKS = 15  # Wait 3 more seconds when a sentence sounds unfinished.
+MOST_CHUNKS = 40  # Wait longer while somebody is speaking, but 8 seconds at most.
 UNKNOWN = "[unk]"  # Vosk writes this for speech that is not in the phrase list.
 
 
@@ -86,7 +87,8 @@ class Listener:
                     return heard
             elif heard:
                 waited += 1
-                if waited >= MORE_CHUNKS:
+                speaking = active and quiet == 0
+                if waited >= (MOST_CHUNKS if speaking else MORE_CHUNKS):
                     break
         if active:
             heard = f"{heard} {self._read(recognizer.FinalResult())}".strip()

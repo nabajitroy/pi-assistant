@@ -22,7 +22,6 @@ QUESTION_TRIES = 3
 # Who needs quiet, so the music pauses.
 QUESTION = "question"
 ANNOUNCEMENT = "announcement"
-WAKE_REPLY = "Yes, how can I help?"
 READY = "I am ready."
 SAY_AGAIN = "Sorry, please say that again."
 NOT_HEARD = "Sorry, I did not hear a question."
@@ -56,7 +55,17 @@ def make_talk_reader(listener, router):
 
 
 def make_wake_reader(listener, wake_word, speaker, router):
-    def is_complete(text):
+    def is_name_and_question(text):
+        """Return False if only the name was said, so the Pi keeps listening."""
+        command = wake_word.get_command(text)
+        if command is None:
+            return True  # Not for us.
+        if not command:
+            print("(name heard)", flush=True)
+            router.pause(QUESTION)  # Stop the music, to hear the question.
+        return router.understands(command)
+
+    def is_question(text):
         command = wake_word.get_command(text)
         return command == "" or router.understands(command or text)
 
@@ -70,7 +79,7 @@ def make_wake_reader(listener, wake_word, speaker, router):
                 max_seconds=8,
                 on_ready=lambda: print("Ask now...", flush=True),
                 skip_while=talking.is_alive,
-                is_complete=is_complete,
+                is_complete=is_question,
             )
             # The name may come again. Skip it and wait for the question.
             command = wake_word.get_command(text)
@@ -82,14 +91,12 @@ def make_wake_reader(listener, wake_word, speaker, router):
 
     def read_after_name():
         # Speech without the name is never printed or saved.
-        command = wake_word.get_command(listener.listen(max_seconds=None))
-        if command is None:
-            return ""
-        router.pause(QUESTION)
+        text = listener.listen(max_seconds=None, is_complete=is_name_and_question)
+        command = wake_word.get_command(text)
         if not command:
-            print("(name heard)", flush=True)
-            command = listen_after(WAKE_REPLY)
-        if command and not router.understands(command):
+            return ""  # No name, or no question after it. Stay quiet.
+        router.pause(QUESTION)
+        if not router.understands(command):
             print(f"(not clear: {command})", flush=True)
             command = listen_after(SAY_AGAIN)
         if not command:
@@ -176,7 +183,7 @@ def main():
         phrases = []  # Teach mode must hear any word.
         if not args.teach_name:
             wake_word = WakeWord()
-            phrases = router.phrases() + wake_word.sounds
+            phrases = wake_word.add_name(router.phrases())
         listener = Listener(phrases)
         print("Learning the room noise. Please stay quiet...", flush=True)
         listener.learn_noise()
@@ -196,10 +203,10 @@ def main():
 
     router.set_announcer(announce)
     if args.wake:
-        for text in (WAKE_REPLY, SAY_AGAIN, NOT_HEARD):
+        for text in (SAY_AGAIN, NOT_HEARD):
             speaker.prepare(text)
         read = make_wake_reader(listener, wake_word, speaker, router)
-        print(f"Say {config.WAKE_WORD}, then ask. Press Ctrl+C to stop.", flush=True)
+        print(f"Say {config.WAKE_WORD} and your question. Press Ctrl+C to stop.", flush=True)
         try:
             speaker.say(READY)
         except Exception:

@@ -62,6 +62,11 @@ class RouterTest(unittest.TestCase):
     def test_guess(self):
         cases = {
             "what is it": "what time is it",
+            "is it": "what time is it",
+            "next": "next station",
+            "what is": "what is",
+            "tell me": "tell me",
+            "will it": "will it",
             "what is the date": "what is the date",
             "rain tomorrow": "rain tomorrow",
             "what is the": "what is the",

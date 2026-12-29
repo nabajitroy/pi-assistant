@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 from .skills import load_skills
 
 log = logging.getLogger(__name__)
-MIN_LIKENESS = 0.75  # 1 means the same words.
+MIN_LIKENESS = 0.66  # 1 means the same words. "is it" is 0.67 like "what time is it".
 
 
 class Router:
