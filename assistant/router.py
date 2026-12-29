@@ -12,6 +12,8 @@ MIN_LIKENESS = 0.66  # 1 means the same words. "is it" is 0.67 like "what time i
 class Router:
     def __init__(self, skills=None):
         self.skills = load_skills() if skills is None else skills
+        for skill in self.skills:
+            skill.ask = self.ask
 
     def phrases(self):
         """Everything the user can say, from all skills."""
@@ -58,14 +60,18 @@ class Router:
             return text
         return scores[0][1]
 
-    def reply(self, text):
+    def ask(self, text):
+        """Return the answer of the right skill, or None. Errors are raised."""
         text = text.lower().replace("\u2019", "'").strip()
-        for skill in self.skills:
-            if skill.matches(text):
-                try:
-                    return skill.handle(text)
-                except Exception:
-                    # One broken skill must not stop the assistant.
-                    log.exception("%s failed", type(skill).__name__)
-                    return "Sorry, something went wrong. Please try again."
-        return "Sorry, I do not know how to help with that yet."
+        skill = next((s for s in self.skills if s.matches(text)), None)
+        return skill.handle(text) if skill else None
+
+    def reply(self, text):
+        """Return what to say. Never raises an error."""
+        try:
+            answer = self.ask(text)
+        except Exception:
+            # One broken skill must not stop the assistant.
+            log.exception("Could not answer")
+            return "Sorry, something went wrong. Please try again."
+        return answer or "Sorry, I do not know how to help with that yet."

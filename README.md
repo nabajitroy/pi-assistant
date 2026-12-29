@@ -92,6 +92,7 @@ Pi's system log. Speech without the wake word is not.
 2. Make a class that extends `Skill` from `base.py`.
 3. Write `matches(text)` and `handle(text)`.
 4. To speak without being asked, like a timer, call `self.announce(text)`.
+   To use another skill, call `self.ask(text)`.
 5. Fill `phrases` with things to say. By voice, the Pi only knows these words.
 
 It loads by itself. Skills are checked in file name order.
@@ -111,6 +112,7 @@ It loads by itself. Skills are checked in file name order.
 - [x] 4g. News headlines
 - [x] 4h. Hindi internet radio
 - [x] 4i. Music services: radio and Audius
+- [x] 4j. Good morning: date, weather, and news
 - [ ] 5. Connect the cloud AI
 - [ ] 6. Remember what was said
 - [ ] 7. Find statements that do not match

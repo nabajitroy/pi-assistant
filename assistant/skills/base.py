@@ -10,6 +10,9 @@ class Skill(ABC):
     # Call self.announce(text) to speak without being asked, like a timer does.
     announce = staticmethod(print)
 
+    # Call self.ask(text) to get the answer of another skill. The router sets it.
+    ask = None
+
     def pause(self, who):
         """Be quiet, because the user or the assistant talks. who is a name."""
 
