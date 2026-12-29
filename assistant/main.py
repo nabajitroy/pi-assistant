@@ -1,0 +1,208 @@
+"""Starts the assistant.
+
+Run from the project folder:
+  python3 -m assistant.main               you type, it prints the reply
+  python3 -m assistant.main --speak       you type, it says the reply
+  python3 -m assistant.main --talk        you press Enter and talk
+  python3 -m assistant.main --wake        you say its name and talk
+  python3 -m assistant.main --teach-name  it learns how you say its name
+"""
+
+import argparse
+import logging
+import threading
+import time
+
+from . import config
+from .router import Router
+
+log = logging.getLogger(__name__)
+TEACH_TIMES = 6
+QUESTION_TRIES = 3
+WAKE_REPLY = "Yes, how can I help?"
+READY = "I am ready."
+SAY_AGAIN = "Sorry, please say that again."
+NOT_HEARD = "Sorry, I did not hear a question."
+
+
+def read_typed():
+    return input("You: ").strip()
+
+
+def show_heard(router, text):
+    """Print what was heard, and return the best guess of what was meant."""
+    guess = router.guess(text)
+    note = f" (heard: {text})" if guess != text else ""
+    print(f"You: {guess}{note}", flush=True)
+    return guess
+
+
+def make_talk_reader(listener, router):
+    def read_spoken():
+        typed = input("\nPress Enter, then talk (or type quit): ").strip()
+        if typed:
+            return typed
+        text = listener.listen(on_ready=lambda: print("Listening...", flush=True))
+        if not text:
+            print("(I heard nothing)")
+            return ""
+        return show_heard(router, text)
+
+    return read_spoken
+
+
+def make_wake_reader(listener, wake_word, speaker, router):
+    def is_complete(text):
+        command = wake_word.get_command(text)
+        return command == "" or router.understands(command or text)
+
+    def listen_after(prompt):
+        """Say the prompt, then return what the user says, or "" if nothing."""
+        # The mic opens while the Pi talks, so no word of the user is lost.
+        talking = threading.Thread(target=speaker.say, args=(prompt,), daemon=True)
+        talking.start()
+        for _ in range(QUESTION_TRIES):
+            text = listener.listen(
+                max_seconds=8,
+                on_ready=lambda: print("Ask now...", flush=True),
+                skip_while=talking.is_alive,
+                is_complete=is_complete,
+            )
+            # The name may come again. Skip it and wait for the question.
+            command = wake_word.get_command(text)
+            if command is None:
+                command = text
+            if command or not text:
+                return command
+        return ""
+
+    def read_after_name():
+        # Speech without the name is never printed or saved.
+        command = wake_word.get_command(listener.listen(max_seconds=None))
+        if command is None:
+            return ""
+        if not command:
+            print("(name heard)", flush=True)
+            command = listen_after(WAKE_REPLY)
+        if command and not router.understands(command):
+            print(f"(not clear: {command})", flush=True)
+            command = listen_after(SAY_AGAIN)
+        if not command:
+            print("Pi:", NOT_HEARD, flush=True)
+            speaker.say(NOT_HEARD)
+            return ""
+        return show_heard(router, command)
+
+    return read_after_name
+
+
+def teach_name(listener):
+    from .wake import pick_sounds, save_sounds
+
+    heard = []
+    print(f"Say only the name, {config.ASSISTANT_NAME}, each time.")
+    for number in range(1, TEACH_TIMES + 1):
+        input(f"\n{number} of {TEACH_TIMES}. Press Enter, then say it: ")
+        text = listener.listen(
+            max_seconds=5, on_ready=lambda: print("Listening...", flush=True)
+        )
+        print("It sounded like:", text or "(nothing)")
+        heard.append(text)
+    sounds = pick_sounds(heard)
+    if not sounds:
+        print("\nI could not learn the name. Nothing was saved. Please try again.")
+        return
+    save_sounds(sounds)
+    print("\nSaved:", ", ".join(sounds))
+    name = config.ASSISTANT_NAME.lower()
+    if config.WAKE_WORD != name:
+        print(f"To use it, put WAKE_WORD={name} in the .env file.")
+
+
+def run(router, read, speaker):
+    while True:
+        try:
+            text = read()
+        except EOFError:
+            print()
+            return
+        except Exception as error:
+            # A mic problem must not stop the assistant.
+            log.error("Could not listen: %s", error)
+            time.sleep(2)
+            continue
+        if text.lower() in {"quit", "exit"}:
+            return
+        if not text:
+            continue
+        reply = router.reply(text)
+        print("Pi:", reply, flush=True)
+        if speaker:
+            try:
+                speaker.say(reply)
+            except Exception:
+                # A sound problem must not stop the assistant.
+                log.exception("Could not speak")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--speak", action="store_true", help="say replies out loud")
+    mode.add_argument("--talk", action="store_true", help="press Enter and talk")
+    mode.add_argument("--wake", action="store_true", help="say the name and talk")
+    mode.add_argument("--teach-name", action="store_true", help="learn the name")
+    args = parser.parse_args()
+
+    router = Router()
+    speaker = listener = wake_word = None
+    if args.speak or args.talk or args.wake:
+        from .speak import Speaker
+
+        print("Loading the voice...", flush=True)
+        speaker = Speaker()
+    if args.talk or args.wake or args.teach_name:
+        from .listen import Listener
+        from .wake import WakeWord
+
+        print("Loading speech to text...", flush=True)
+        phrases = []  # Teach mode must hear any word.
+        if not args.teach_name:
+            wake_word = WakeWord()
+            phrases = router.phrases() + wake_word.sounds
+        listener = Listener(phrases)
+        print("Learning the room noise. Please stay quiet...", flush=True)
+        listener.learn_noise()
+
+    if args.teach_name:
+        teach_name(listener)
+        return
+
+    def announce(text):
+        print("\nPi:", text, flush=True)
+        if speaker:
+            speaker.say(text)
+
+    router.set_announcer(announce)
+    if args.wake:
+        for text in (WAKE_REPLY, SAY_AGAIN, NOT_HEARD):
+            speaker.prepare(text)
+        read = make_wake_reader(listener, wake_word, speaker, router)
+        print(f"Say {config.WAKE_WORD}, then ask. Press Ctrl+C to stop.", flush=True)
+        try:
+            speaker.say(READY)
+        except Exception:
+            log.exception("Could not speak")
+    elif args.talk:
+        read = make_talk_reader(listener, router)
+    else:
+        read = read_typed
+        print("Type a question. Type quit to stop.")
+    run(router, read, speaker)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print()

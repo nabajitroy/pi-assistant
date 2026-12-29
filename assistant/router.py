@@ -1,0 +1,62 @@
+"""Picks the right skill for what the user said."""
+
+import logging
+from difflib import SequenceMatcher
+
+from .skills import load_skills
+
+log = logging.getLogger(__name__)
+MIN_LIKENESS = 0.75  # 1 means the same words.
+
+
+class Router:
+    def __init__(self, skills=None):
+        self.skills = load_skills() if skills is None else skills
+
+    def phrases(self):
+        """Everything the user can say, from all skills."""
+        return [phrase for skill in self.skills for phrase in skill.phrases]
+
+    def set_announcer(self, announce):
+        """Tell the skills how to speak without being asked."""
+        for skill in self.skills:
+            skill.announce = announce
+
+    def understands(self, text):
+        guess = self.guess(text)
+        skill = next((s for s in self.skills if s.matches(guess)), None)
+        return skill is not None and skill.is_complete(guess)
+
+    def guess(self, text):
+        """Fix a spoken question when the mic missed a word.
+
+        Returns the most similar known phrase. If two are equally similar, or
+        none is close, the text stays as it is.
+        """
+        if any(skill.matches(text) for skill in self.skills):
+            return text
+        words = text.split()
+        scores = sorted(
+            (
+                (SequenceMatcher(None, words, phrase.split()).ratio(), phrase)
+                for phrase in set(self.phrases())
+            ),
+            reverse=True,
+        )
+        if not scores or scores[0][0] < MIN_LIKENESS:
+            return text
+        if len(scores) > 1 and scores[0][0] == scores[1][0]:
+            return text
+        return scores[0][1]
+
+    def reply(self, text):
+        text = text.lower().replace("\u2019", "'").strip()
+        for skill in self.skills:
+            if skill.matches(text):
+                try:
+                    return skill.handle(text)
+                except Exception:
+                    # One broken skill must not stop the assistant.
+                    log.exception("%s failed", type(skill).__name__)
+                    return "Sorry, something went wrong. Please try again."
+        return "Sorry, I do not know how to help with that yet."

@@ -1,0 +1,19 @@
+# Starts the assistant when the Pi turns on.
+# Copy to ~/.config/systemd/user/ on the Pi. See README.md.
+[Unit]
+Description=Pi voice assistant
+Wants=pipewire.service wireplumber.service
+After=pipewire.service wireplumber.service
+# Never give up, for example when the mic is plugged in late.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/pi-assistant
+ExecStart=%h/pi-assistant/.venv/bin/python -u -m assistant.main --wake
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

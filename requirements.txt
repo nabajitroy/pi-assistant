@@ -1,0 +1,5 @@
+# Python packages. Install these on the Pi, not now.
+vosk
+piper-tts
+python-dotenv
+numpy
