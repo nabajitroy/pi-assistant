@@ -17,6 +17,15 @@ class Router:
         """Everything the user can say, from all skills."""
         return [phrase for skill in self.skills for phrase in skill.phrases]
 
+    def pause(self, who):
+        """Pause the music while somebody talks."""
+        for skill in self.skills:
+            skill.pause(who)
+
+    def resume(self, who):
+        for skill in self.skills:
+            skill.resume(who)
+
     def set_announcer(self, announce):
         """Tell the skills how to speak without being asked."""
         for skill in self.skills:

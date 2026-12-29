@@ -10,6 +10,12 @@ class Skill(ABC):
     # Call self.announce(text) to speak without being asked, like a timer does.
     announce = staticmethod(print)
 
+    def pause(self, who):
+        """Be quiet, because the user or the assistant talks. who is a name."""
+
+    def resume(self, who):
+        """The talking is over. Safe to call without pause."""
+
     @abstractmethod
     def matches(self, text):
         """Return True if this skill can answer. Text is lower case."""

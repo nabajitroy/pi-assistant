@@ -66,13 +66,13 @@ class RouterTest(unittest.TestCase):
             "rain tomorrow": "rain tomorrow",
             "what is the": "what is the",
             "is": "is",
-            "sing a song": "sing a song",
+            "open the door": "open the door",
         }
         for heard, expected in cases.items():
             self.assertEqual(Router().guess(heard), expected, heard)
 
     def test_unknown_question(self):
-        self.assertIn("do not know", Router().reply("sing a song"))
+        self.assertIn("do not know", Router().reply("open the door"))
 
     def test_broken_skill_does_not_crash(self):
         logging.disable(logging.CRITICAL)

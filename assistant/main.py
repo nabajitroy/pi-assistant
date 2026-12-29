@@ -19,6 +19,9 @@ from .router import Router
 log = logging.getLogger(__name__)
 TEACH_TIMES = 6
 QUESTION_TRIES = 3
+# Who needs quiet, so the music pauses.
+QUESTION = "question"
+ANNOUNCEMENT = "announcement"
 WAKE_REPLY = "Yes, how can I help?"
 READY = "I am ready."
 SAY_AGAIN = "Sorry, please say that again."
@@ -42,6 +45,7 @@ def make_talk_reader(listener, router):
         typed = input("\nPress Enter, then talk (or type quit): ").strip()
         if typed:
             return typed
+        router.pause(QUESTION)
         text = listener.listen(on_ready=lambda: print("Listening...", flush=True))
         if not text:
             print("(I heard nothing)")
@@ -81,6 +85,7 @@ def make_wake_reader(listener, wake_word, speaker, router):
         command = wake_word.get_command(listener.listen(max_seconds=None))
         if command is None:
             return ""
+        router.pause(QUESTION)
         if not command:
             print("(name heard)", flush=True)
             command = listen_after(WAKE_REPLY)
@@ -121,6 +126,7 @@ def teach_name(listener):
 
 def run(router, read, speaker):
     while True:
+        router.resume(QUESTION)  # The last question is finished.
         try:
             text = read()
         except EOFError:
@@ -135,6 +141,7 @@ def run(router, read, speaker):
             return
         if not text:
             continue
+        router.pause(QUESTION)
         reply = router.reply(text)
         print("Pi:", reply, flush=True)
         if speaker:
@@ -181,7 +188,11 @@ def main():
     def announce(text):
         print("\nPi:", text, flush=True)
         if speaker:
-            speaker.say(text)
+            router.pause(ANNOUNCEMENT)
+            try:
+                speaker.say(text)
+            finally:
+                router.resume(ANNOUNCEMENT)
 
     router.set_announcer(announce)
     if args.wake:

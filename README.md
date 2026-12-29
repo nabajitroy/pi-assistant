@@ -106,6 +106,7 @@ It loads by itself. Skills are checked in file name order.
 - [x] 4e. Volume by voice
 - [x] 4f. Jokes
 - [x] 4g. News headlines
+- [x] 4h. Hindi internet radio
 - [ ] 5. Connect the cloud AI
 - [ ] 6. Remember what was said
 - [ ] 7. Find statements that do not match

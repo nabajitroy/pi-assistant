@@ -12,6 +12,7 @@
 | Memory | SQLite, comes with Python | Pi |
 | Weather | Open-Meteo, no key | Internet |
 | News | BBC news feeds, no key | Internet |
+| Radio | Free internet stations, played with `ffplay` | Internet |
 | Home city | ipwho.is, uses the IP address | Internet |
 
 ## Why Python and not Node.js

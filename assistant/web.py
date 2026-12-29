@@ -16,6 +16,16 @@ def get_bytes(url, params=None, timeout=10):
         return response.read(MAX_BYTES)
 
 
+def is_working(url, timeout=6):
+    """Return True if the address sends data. Made for endless radio streams."""
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return bool(response.read(1024))
+    except OSError:
+        return False
+
+
 def get_json(url, params=None, timeout=10):
     return json.loads(get_bytes(url, params, timeout))
 
