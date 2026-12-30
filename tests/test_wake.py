@@ -10,6 +10,12 @@ from assistant.router import Router
 from assistant.wake import WakeWord, load_sounds, pick_sounds, save_sounds
 
 
+# Tests must not press buttons on a real phone.
+no_phone = patch("assistant.music.phone.get_objects", return_value={})
+setUpModule = no_phone.start
+tearDownModule = no_phone.stop
+
+
 class FakeListener:
     def __init__(self, *texts):
         self.texts = list(texts)

@@ -4,10 +4,12 @@
 |---|---|---|---|
 | Internet radio | `radio` | Free | No |
 | Audius, independent artists | `audius` | Free | No |
+| Any app on your phone, such as Amazon Music | `phone` | Your own plan | Only on the phone |
 
 ## Choose the service
 
-"Play music" uses the service in the `.env` file:
+"Play music" starts your phone, if it is connected with Bluetooth. If not, it uses
+the service in the `.env` file:
 
 ```text
 MUSIC_SERVICE=radio
@@ -27,6 +29,28 @@ To add a radio style:
 1. Add it with its stations to `STATIONS` in `assistant/music/radio.py`.
 2. Add a phrase for it, such as "play jazz music", to `assistant/skills/music.py`.
 
+## Phone music
+
+The phone uses the Pi like a Bluetooth speaker. Pick songs in the app on the phone.
+
+Pair once. On the Pi, run `bluetoothctl`, then type:
+
+```text
+discoverable on
+pairable on
+```
+
+On the phone, open Bluetooth and choose the Pi. Answer `yes` on the Pi, then type
+`trust` and the address of the phone. Type `discoverable off` at the end.
+
+- "Computer, play music"
+- "Computer, pause" and "computer, resume the music"
+- "Computer, next song" and "computer, previous song"
+- "Computer, stop the music"
+
+The voice cannot search for a song on the phone. If the Pi does not hear you, turn
+the music down on the phone.
+
 ## Files
 
 | File | What it does |
@@ -38,6 +62,7 @@ To add a radio style:
 | `assistant/music/player.py` | Plays the sound |
 | `assistant/music/radio.py` | Internet radio |
 | `assistant/music/audius.py` | Audius |
+| `assistant/music/phone.py` | Presses the music buttons of the phone |
 
 ## Add a service
 

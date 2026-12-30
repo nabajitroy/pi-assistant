@@ -57,6 +57,7 @@ class MusicTest(unittest.TestCase):
             "assistant.music.audius.get_json": lambda *_: found,
             "assistant.music.audius.random.shuffle": lambda _: None,
             "assistant.config.MUSIC_SERVICE": "radio",
+            "assistant.music.phone.get_objects": dict,
         }.items():
             patcher = patch(name, new)
             patcher.start()
@@ -173,7 +174,7 @@ class MusicTest(unittest.TestCase):
         router = Router()
         self.assertFalse(router.understands("the music"))
         self.assertTrue(router.understands("play music"))
-        self.assertEqual(set(SERVICES), {"radio", "audius"})
+        self.assertEqual(set(SERVICES), {"radio", "audius", "phone"})
 
 
 if __name__ == "__main__":

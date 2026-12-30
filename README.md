@@ -120,6 +120,7 @@ It loads by itself. Skills are checked in file name order.
 - [x] 4i. Music services: radio and Audius
 - [x] 4j. Good morning: date, weather, and news
 - [x] 4k. Say "computer stop" to stop its voice
+- [x] 4m. Phone music over Bluetooth, with voice buttons
 - [ ] 5. Connect the cloud AI
 - [ ] 6. Remember what was said
 - [ ] 7. Find statements that do not match
