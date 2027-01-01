@@ -17,6 +17,7 @@ Mic -> Speech to text -> Cloud AI + mismatch check -> Text to speech -> Speaker
 | `assistant/` | The Python code |
 | `deploy/` | Makes the assistant start by itself |
 | `assistant/skills/` | One file per feature |
+| `assistant/services/` | Online services with a key. See `docs/04_openai.md` |
 | `assistant/music/` | One file per music service. See `docs/03_music_services.md` |
 | `tests/` | Checks that the code works |
 | `models/` | Speech files, downloaded later |
@@ -62,12 +63,22 @@ turn the volume down or move the speaker away from the mic.
 
 When it is not talking, "computer stop" stops the music.
 
+### Reminders
+
+- "Computer, remind me to drink water in ten minutes"
+- "Computer, remind me to take my medicine at eight in the evening"
+- "Computer, what are my reminders"
+- "Computer, cancel all reminders"
+
+By voice, the Pi knows the things in `TASKS` in `assistant/skills/reminders.py`.
+Add your own with `REMINDERS` in the `.env` file. Reminders are saved in `data/`.
+
 ### Use "Atri" instead
 
 This is less reliable, because the speech tool does not know the word.
 
 1. Teach it how you say the name: `.venv/bin/python -m assistant.main --teach-name`
-2. Put `WAKE_WORD=atri` in the `.env` file.
+2. Put `WAKE_WORD=atri` in the `.env` file, or `WAKE_WORD=atri,computer` for both names.
 3. To go back, change it to `WAKE_WORD=computer`.
 
 ## Start by itself
@@ -100,6 +111,7 @@ Pi's system log. Speech without the wake word is not.
 4. To speak without being asked, like a timer, call `self.announce(text)`.
    To use another skill, call `self.ask(text)`.
 5. Fill `phrases` with things to say. By voice, the Pi only knows these words.
+   Put endings, like "in ten minutes", in `parts`.
 
 It loads by itself. Skills are checked in file name order.
 
@@ -120,8 +132,9 @@ It loads by itself. Skills are checked in file name order.
 - [x] 4i. Music services: radio and Audius
 - [x] 4j. Good morning: date, weather, and news
 - [x] 4k. Say "computer stop" to stop its voice
+- [x] 4l. Reminders
 - [x] 4m. Phone music over Bluetooth, with voice buttons
-- [ ] 5. Connect the cloud AI
+- [x] 5. Connect the cloud AI (OpenAI)
 - [ ] 6. Remember what was said
 - [ ] 7. Find statements that do not match
 

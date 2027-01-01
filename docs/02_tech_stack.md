@@ -7,7 +7,7 @@
 | Record and play sound | ALSA (`arecord`, `aplay`) | Pi |
 | Speech to text | Vosk, small model | Pi |
 | Noise cleaning | Our own code, with NumPy | Pi |
-| Thinking | Cloud AI API, provider not chosen yet | Internet |
+| Thinking | OpenAI, see `04_openai.md` | Internet |
 | Text to speech | Piper | Pi |
 | Memory | SQLite, comes with Python | Pi |
 | Weather | Open-Meteo, no key | Internet |

@@ -100,6 +100,51 @@ class ListenTest(unittest.TestCase):
         )
         self.assertEqual(text, "what time is it")
 
+    def test_waits_only_a_moment_when_it_is_enough(self):
+        def seconds(results, **options):
+            recognizer = FakeRecognizer(results)
+            cleaner = FakeCleaner([50] * len(results) + [1] * 90)
+            listener = Listener(
+                new_recognizer=lambda: recognizer, open_mic=lambda: FakeMic(100),
+                cleaner=cleaner,
+            )
+            listener.listen(is_complete=lambda text: False, **options)
+            return (90 - len(cleaner.values)) / 5, listener.raw
+
+        slow, _ = seconds(["tell me about"])
+        fast, _ = seconds(["tell me about"], is_enough=lambda text: True)
+        self.assertLess(fast, slow - 1)
+        # Unknown words start the waiting again.
+        _, raw = seconds(["tell", None, None, "[unk]", None, None, None, "[unk]"],
+                         is_enough=lambda text: True)
+        self.assertEqual(raw, "tell [unk] [unk]")
+
+    def test_notices_speech_without_words(self):
+        for loud, expected in ((2, False), (8, True)):
+            recognizer = FakeRecognizer(["computer"])
+            listener = Listener(
+                new_recognizer=lambda: recognizer, open_mic=lambda: FakeMic(100),
+                cleaner=FakeCleaner([50] + [1] * 8 + [50] * loud + [1] * 90),
+            )
+            listener.listen(is_complete=lambda text: False,
+                            is_enough=lambda text: listener.spoke_again)
+            self.assertEqual(listener.spoke_again, expected)
+            self.assertGreaterEqual(len(listener.sound), (loud + 7) * CHUNK_BYTES)
+
+    def test_cuts_what_was_said_before_the_name(self):
+        words = [{"word": "[unk]", "start": 0}, {"word": "computer", "start": 0.2}]
+
+        class Recognizer(FakeRecognizer):
+            def Result(self):
+                return json.dumps({"text": self.now, "result": words})
+
+        recognizer = Recognizer([None, None, "[unk] computer"])
+        self.listener = Listener(new_recognizer=lambda: recognizer,
+                                 open_mic=lambda: FakeMic(3), cleaner=FakeCleaner())
+        self.assertEqual(self.listener.listen(), "computer")
+        self.assertEqual(self.listener.raw, "computer")
+        self.assertEqual(len(self.listener.sound), 2 * CHUNK_BYTES)
+
     def test_unfinished_sentence_does_not_wait_forever(self):
         text = self.listen(
             FakeRecognizer(["what"], final="now"),
@@ -128,6 +173,17 @@ class ListenTest(unittest.TestCase):
         self.assertEqual(listener.listen(max_seconds=None), "weather")
         # 3 pieces from before, then the loud ones, then 6 quiet ones.
         self.assertEqual(sizes, [4] + [1] * 7)
+
+    def test_keeps_the_sound_of_the_question_only(self):
+        self.mic = FakeMic(4)
+        listener = Listener(
+            new_recognizer=lambda: FakeRecognizer(["[unk]", "", None, "computer [unk]"]),
+            open_mic=lambda: self.mic,
+            cleaner=FakeCleaner(),
+        )
+        self.assertEqual(listener.listen(), "computer")
+        self.assertEqual(listener.raw, "computer [unk]")
+        self.assertEqual(len(listener.sound), 2 * CHUNK_BYTES)
 
     def test_unknown_words_are_removed(self):
         text = self.listen(FakeRecognizer(["[unk]", "[unk] what time is it"]))

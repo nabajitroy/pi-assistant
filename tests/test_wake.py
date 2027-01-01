@@ -180,6 +180,8 @@ class WakeTest(unittest.TestCase):
                 self.assertIn("a tree", load_sounds())
                 save_sounds(sounds)
                 self.assertEqual(load_sounds(), sounds)
+                with patch("assistant.wake.config.WAKE_WORD", "atri, computer"):
+                    self.assertEqual(load_sounds(), [*sounds, "computer"])
 
 
 if __name__ == "__main__":

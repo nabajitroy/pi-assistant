@@ -7,7 +7,7 @@ from .base import Skill
 
 
 def load_skills():
-    """Return one of each skill, in file name order."""
+    """Return one of each skill: is_first skills, then in file name order."""
     skills = []
     for info in sorted(pkgutil.iter_modules(__path__), key=lambda i: i.name):
         module = importlib.import_module(f"{__name__}.{info.name}")
@@ -19,4 +19,4 @@ def load_skills():
                 and item is not Skill
             ):
                 skills.append(item())
-    return skills
+    return sorted(skills, key=lambda skill: not skill.is_first)

@@ -58,6 +58,7 @@ def describe(seconds):
 
 
 class TimerSkill(Skill):
+    asks_back = True
     phrases = [
         *(f"set a timer for {length}" for length in SPOKEN_TIMES),
         "cancel the timer", "stop the timer", "how much time is left",

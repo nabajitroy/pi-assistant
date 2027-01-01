@@ -1,6 +1,7 @@
 """Records the mic and turns speech into text with Vosk."""
 
 import json
+import re
 import subprocess
 from collections import deque
 
@@ -12,8 +13,11 @@ CHUNK_BYTES = RATE // 5 * 2  # 0.2 seconds of 16-bit mono sound
 SPEECH_LOUDNESS = 3.0
 CHUNKS_BEFORE = 3  # Also use the 0.6 seconds before the loud part.
 CHUNKS_AFTER = 6  # Stop after 1.2 quiet seconds.
-MORE_CHUNKS = 15  # Wait 3 more seconds when a sentence sounds unfinished.
+MORE_CHUNKS = 25  # Wait 5 more seconds when a sentence sounds unfinished.
 MOST_CHUNKS = 40  # Wait longer while somebody is speaking, but 8 seconds at most.
+ENOUGH_CHUNKS = 5  # Wait only 1 more second when the text could be enough.
+MAX_SOUND = 15 * RATE * 2  # Never keep more than 15 seconds of one question.
+SPEECH_CHUNKS = 4  # This much new sound (0.8 seconds) is speech, not a short noise.
 UNKNOWN = "[unk]"  # Vosk writes this for speech that is not in the phrase list.
 
 
@@ -37,6 +41,8 @@ class Listener:
         self._new_recognizer = new_recognizer or self._load_model(phrases)
         self._open_mic = open_mic
         self._cleaner = cleaner or self._load_cleaner()
+        self._fed = 0
+        self._forget()
 
     def learn_noise(self, seconds=2):
         """Listen to the quiet room, to learn what the noise is like."""
@@ -44,7 +50,8 @@ class Listener:
             pass
 
     def listen(
-        self, max_seconds=10, on_ready=None, skip_while=None, is_complete=None
+        self, max_seconds=10, on_ready=None, skip_while=None, is_complete=None,
+        is_enough=None,
     ):
         """Record until the speaker pauses. Return the text, or "" if none.
 
@@ -54,14 +61,23 @@ class Listener:
         open the mic early, while the Pi is still talking.
         is_complete gets the text so far. If it returns False, the Pi waits a
         little longer, because people pause in the middle of a sentence.
+        is_enough also gets the text. If it returns True, the Pi waits only a moment
+        for more words.
+        Afterwards, self.sound is the speech, and self.raw is its text with [unk]
+        for the words that Vosk does not know. self.spoke_again is True if somebody
+        went on talking after the first words, also if Vosk wrote nothing.
         """
         recognizer = self._new_recognizer()
         heard = ""
+        self._fed = 0  # How many bytes Vosk got.
+        self._forget()
+        again = 0
         waited = quiet = 0
         active = False  # True while somebody may be speaking.
         before = deque(maxlen=CHUNKS_BEFORE)
         for sound in self._record(max_seconds, on_ready, skip_while):
-            text = ""
+            text, ended = "", False
+            noted = len(self.raw)
             if self._cleaner.loudness >= SPEECH_LOUDNESS:
                 quiet = 0
                 if not active:
@@ -71,12 +87,15 @@ class Listener:
             else:
                 quiet += 1
             if active:
+                self.sound += sound
+                self._fed += len(sound)
                 # True means Vosk heard a pause after some speech.
                 if recognizer.AcceptWaveform(sound):
-                    text = self._read(recognizer.Result())
+                    ended = True
+                    text = self._note(recognizer.Result())
                 if quiet >= CHUNKS_AFTER:
-                    active = False
-                    text = f"{text} {self._read(recognizer.FinalResult())}".strip()
+                    active, ended = False, True
+                    text = f"{text} {self._note(recognizer.FinalResult())}".strip()
             else:
                 before.append(sound)
 
@@ -86,13 +105,37 @@ class Listener:
                 if is_complete is None or is_complete(heard):
                     return heard
             elif heard:
-                waited += 1
                 speaking = active and quiet == 0
-                if waited >= (MOST_CHUNKS if speaking else MORE_CHUNKS):
+                again += speaking
+                self.spoke_again = again >= SPEECH_CHUNKS
+                # Words that Vosk does not know are also words.
+                more_words = len(self.raw) > noted or (is_enough and speaking)
+                waited = 0 if more_words else waited + 1
+                more = ENOUGH_CHUNKS if is_enough and is_enough(heard) else MORE_CHUNKS
+                if waited >= (MOST_CHUNKS if speaking else more) or len(self.sound) > MAX_SOUND:
                     break
+            elif ended:
+                self._forget()  # Nothing useful.
         if active:
-            heard = f"{heard} {self._read(recognizer.FinalResult())}".strip()
+            heard = f"{heard} {self._note(recognizer.FinalResult())}".strip()
         return heard
+
+    def _forget(self):
+        self.raw, self.sound = "", bytearray()
+        self.spoke_again = False
+        self._start = self._fed  # Where self.sound starts.
+
+    def _note(self, result):
+        text, words = json.loads(result)["text"], json.loads(result).get("result", [])
+        known = next((w for w in words if w["word"] != UNKNOWN), None)
+        if not self.raw and known and text.startswith(UNKNOWN):
+            # Cut what was said before the first known word. It may be private.
+            place = max(self._start, int(known["start"] * RATE) * 2)
+            del self.sound[: place - self._start]
+            self._start = place
+            text = re.sub(rf"^(?:{re.escape(UNKNOWN)}\s*)+", "", text)
+        self.raw = f"{self.raw} {text}".strip()
+        return self._read(result)
 
     def spot(self, words, own_words):
         """Listen while the Pi talks. Give the word that is heard, or None.
@@ -166,6 +209,8 @@ class Listener:
         def new_recognizer(phrases=phrases):
             if not phrases:
                 return KaldiRecognizer(model, RATE)
-            return KaldiRecognizer(model, RATE, json.dumps([*phrases, UNKNOWN]))
+            recognizer = KaldiRecognizer(model, RATE, json.dumps([*phrases, UNKNOWN]))
+            recognizer.SetWords(True)  # Also tell when each word was said.
+            return recognizer
 
         return new_recognizer

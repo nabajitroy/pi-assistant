@@ -17,6 +17,8 @@ from contextlib import closing
 
 from . import config
 from .router import Router
+from .services import AIError
+from .think import load_ai
 
 log = logging.getLogger(__name__)
 TEACH_TIMES = 6
@@ -43,6 +45,18 @@ def show_heard(router, text):
     return guess
 
 
+def hear_online(listener, router, wake_word=None):
+    """Send the last speech to the cloud AI. Return the text. Raises AIError."""
+    text = router.ai.transcribe(bytes(listener.sound))
+    if wake_word:
+        text = wake_word.remove_name(text)
+    if text.lower().strip(" .!?") in {"quit", "exit"}:
+        text = STOP  # Only a typed "quit" ends the program.
+    if text:
+        print(f"You: {text} (online)", flush=True)
+    return text
+
+
 def make_talk_reader(listener, router):
     def read_spoken():
         typed = input("\nPress Enter, then talk (or type quit): ").strip()
@@ -50,6 +64,11 @@ def make_talk_reader(listener, router):
             return typed
         router.pause(QUESTION)
         text = listener.listen(on_ready=lambda: print("Listening...", flush=True))
+        if router.ai and listener.raw and not router.is_spoken_command(text):
+            try:
+                return hear_online(listener, router)
+            except AIError as error:
+                print(error)  # Go on with what Vosk heard.
         if not text:
             print("(I heard nothing)")
             return ""
@@ -110,6 +129,11 @@ def make_stoppable_say(listener, wake_word, speaker):
 
 
 def make_wake_reader(listener, wake_word, speaker, router):
+    def has_question():
+        """Return True if something was said after the name, also unknown words."""
+        command = wake_word.get_command(listener.raw)
+        return command is not None and (command != "" or listener.spoke_again)
+
     def is_name_and_question(text):
         """Return False if only the name was said, so the Pi keeps listening."""
         command = wake_word.get_command(text)
@@ -118,7 +142,14 @@ def make_wake_reader(listener, wake_word, speaker, router):
         if not command:
             print("(name heard)", flush=True)
             router.pause(QUESTION)  # Stop the music, to hear the question.
+        if router.ai:
+            return router.is_spoken_command(command)
         return router.understands(command)
+
+    def is_enough(text):
+        """Return True if the cloud AI could understand it already."""
+        command = wake_word.get_command(text)
+        return has_question() and not router.is_unfinished(command or "")
 
     def is_question(text):
         command = wake_word.get_command(text)
@@ -146,12 +177,28 @@ def make_wake_reader(listener, wake_word, speaker, router):
 
     def read_after_name():
         # Speech without the name is never printed or saved.
-        text = listener.listen(max_seconds=None, is_complete=is_name_and_question)
+        text = listener.listen(
+            max_seconds=None,
+            is_complete=is_name_and_question,
+            is_enough=is_enough if router.ai else None,
+        )
         command = wake_word.get_command(text)
-        if not command:
-            return ""  # No name, or no question after it. Stay quiet.
+        if command is None:
+            return ""  # No name.
         if command == STOP and speaker.stop():
             return ""  # It was a timer that talked.
+        if router.ai and has_question() and not router.is_spoken_command(command):
+            router.pause(QUESTION)
+            try:
+                return hear_online(listener, router, wake_word)
+            except AIError as error:
+                if not router.understands(command):
+                    print("Pi:", error, flush=True)
+                    speaker.say(str(error))
+                    return ""
+        if not command:
+            print("(no question after the name)", flush=True)
+            return ""
         router.pause(QUESTION)
         if not router.understands(command):
             print(f"(not clear: {command})", flush=True)
@@ -184,7 +231,7 @@ def teach_name(listener):
     save_sounds(sounds)
     print("\nSaved:", ", ".join(sounds))
     name = config.ASSISTANT_NAME.lower()
-    if config.WAKE_WORD != name:
+    if name not in config.WAKE_WORD:
         print(f"To use it, put WAKE_WORD={name} in the .env file.")
 
 
@@ -225,7 +272,7 @@ def main():
     mode.add_argument("--teach-name", action="store_true", help="learn the name")
     args = parser.parse_args()
 
-    router = Router()
+    router = Router(ai=load_ai())
     speaker = listener = wake_word = None
     if args.speak or args.talk or args.wake:
         from .speak import Speaker
@@ -240,7 +287,7 @@ def main():
         phrases = []  # Teach mode must hear any word.
         if not args.teach_name:
             wake_word = WakeWord()
-            phrases = wake_word.add_name(router.phrases())
+            phrases = wake_word.add_name(router.phrases(), router.parts())
         listener = Listener(phrases)
         print("Learning the room noise. Please stay quiet...", flush=True)
         listener.learn_noise()
@@ -275,6 +322,7 @@ def main():
     else:
         read = read_typed
         print("Type a question. Type quit to stop.")
+    router.start()
     run(router, read, say)
 
 
