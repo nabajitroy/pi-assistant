@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from assistant.main import NOT_HEARD, SAY_AGAIN, make_stoppable_say, make_wake_reader
 from assistant.router import Router
-from assistant.wake import WakeWord, load_sounds, pick_sounds, save_sounds
+from assistant.wake import DEFAULT_SOUNDS, WakeWord, load_sounds, pick_sounds, save_sounds
 
 
 # Tests must not press buttons on a real phone.
@@ -76,10 +76,24 @@ class WakeTest(unittest.TestCase):
         for text, expected in cases.items():
             self.assertEqual(self.wake.get_command(text), expected, text)
 
+    def test_many_ways_to_say_atri(self):
+        wake = WakeWord(DEFAULT_SOUNDS)
+        for name in ["a tree", "ah three", "hey artery", "oh tree", "tree"]:
+            self.assertEqual(wake.get_command(f"{name} weather"), "weather", name)
+        for text in ["all tree need water", "we meet at three", "i saw a tree"]:
+            self.assertIsNone(wake.get_command(text), text)
+
+    def test_remove_name(self):
+        for name in ["Atri", "Hey Attry", "Ah-tri", "A tree", "Atri, Atri"]:
+            self.assertEqual(self.wake.remove_name(f"{name}, who is he?"), "who is he?")
+        self.assertEqual(
+            self.wake.remove_name("Atri, a trip to Delhi"), "a trip to Delhi"
+        )
+
     def test_add_name(self):
         self.assertEqual(
             WakeWord(["computer"]).add_name(["weather"]),
-            ["weather", "computer", "computer weather"],
+            ["weather", "computer", "hey computer", "computer weather"],
         )
 
     def read(self, *texts):

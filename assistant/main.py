@@ -190,7 +190,11 @@ def make_wake_reader(listener, wake_word, speaker, router):
         if router.ai and has_question() and not router.is_spoken_command(command):
             router.pause(QUESTION)
             try:
-                return hear_online(listener, router, wake_word)
+                text = hear_online(listener, router, wake_word)
+                if not text:
+                    print("Pi:", NOT_HEARD, flush=True)
+                    speaker.say(NOT_HEARD)
+                return text
             except AIError as error:
                 if not router.understands(command):
                     print("Pi:", error, flush=True)

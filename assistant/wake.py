@@ -12,11 +12,16 @@ import re
 
 from . import config
 
-# Used until the user runs teach mode. Vosk gave most of these in tests.
+# Used until the user runs teach mode. People say "Atri" in many ways, and Vosk
+# wrote these for them in tests. Not "at three", because people say that often.
 DEFAULT_SOUNDS = [
-    "a tree", "ah tree", "uh tree", "our tree", "at re", "a three",
-    "artery", "audrey", "battery",
+    "a tree", "ah tree", "uh tree", "oh tree", "our tree", "my tree",
+    "at tree", "at re", "a three", "ah three", "uh three", "oh three", "up three",
+    "are three", "my three", "i three", "artery", "audrey", "a tray", "a trip",
+    "tree",
 ]
+# How OpenAI can write the name.
+SPELLINGS = r"atri|attri|aatri|atree|atry|attry|ah?[ -]tri"
 # Shorter sounds, like "a" or "the", would wake the Pi all the time.
 MIN_LETTERS = 4
 
@@ -61,14 +66,17 @@ class WakeWord:
         "what time is it".
         """
         joined = [f"{sound} {phrase}" for sound in self.sounds for phrase in phrases]
-        return [*phrases, *parts, *self.sounds, *joined]
+        hey = [f"hey {sound}" for sound in self.sounds]
+        return [*phrases, *parts, *self.sounds, *hey, *joined]
 
     def remove_name(self, text):
         """Remove the name from text with capitals and commas, like "Atri, hi."."""
-        names = [*self.sounds, config.ASSISTANT_NAME, *DEFAULT_SOUNDS]
+        names = {*self.sounds, *DEFAULT_SOUNDS}
         pattern = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
-        name = rf"\W*(?:(?:hey|ok|okay)\W+)?(?:{pattern}|attri|atree|atry)\b\W*"
-        return re.sub(rf"^(?:{name})+", "", text, flags=re.IGNORECASE)
+        hey = r"\W*(?:(?:hey|ok|okay)\W+)?"
+        # Similar words go only once: "Atri, a trip to Delhi" keeps "a trip".
+        name = rf"^(?:(?:{hey}(?:{SPELLINGS})\b\W*)+|{hey}(?:{pattern})\b\W*)"
+        return re.sub(name, "", text, flags=re.IGNORECASE)
 
     def get_command(self, text):
         """Return what came after the name, or None if the name was not said."""

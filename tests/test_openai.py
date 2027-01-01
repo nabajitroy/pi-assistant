@@ -6,7 +6,7 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
-from assistant.main import make_wake_reader
+from assistant.main import NOT_HEARD, make_wake_reader
 from assistant.router import Router
 from assistant.services import AIError
 from assistant.services.openai import client
@@ -158,6 +158,10 @@ class QuestionTest(unittest.TestCase):
         ai = FakeAI("private")
         self.assertEqual(self.read("private talk", ai, spoke_again=True), "")
         self.assertEqual(ai.asked, [])
+
+    def test_says_so_when_nothing_was_understood(self, _):
+        self.assertEqual(self.read("a tree [unk]", FakeAI("Atri.")), "")
+        self.assertEqual(self.speaker.said, [NOT_HEARD])
 
     def test_these_stay_on_the_pi(self, _):
         for raw, expected in {
